@@ -50,15 +50,28 @@ const contactInquirySchema = new mongoose.Schema(
       trim: true,
     },
 
+    country: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+
+    portfolio: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+
     subject: {
       type: String,
       trim: true,
     },
 
+    // Optional on the website's Contact Us form
     message: {
       type: String,
-      required: true,
       trim: true,
+      default: '',
     },
 
     attachment: {

@@ -10,33 +10,32 @@ const COUNTRY_CODE_PATTERN = /^\+\d{1,4}$/
 
 const text = (value, max) => (typeof value === 'string' ? value.trim().slice(0, max) : '')
 
-// Optional: a LinkedIn address, with or without https://. Returns '' for none, null for something that is not LinkedIn.
-const cleanLinkedIn = (value) => {
+// Optional: a link with or without https://. Returns '' for none, null for something that is not a web address.
+const cleanLink = (value) => {
   if (!value) return ''
 
   try {
     const url = new URL(/^https?:\/\//i.test(value) ? value : `https://${value}`)
-    const host = url.hostname.toLowerCase()
 
-    if (host !== 'linkedin.com' && !host.endsWith('.linkedin.com')) return null
-
-    return url.toString()
+    return url.hostname.includes('.') ? url.toString() : null
   } catch {
     return null
   }
 }
 
+// Matches the website's Contact Us form: name, company, country, email and phone are required; the rest is optional
 router.post('/', async (req, res) => {
   try {
-    const firstName = text(req.body.firstName, 100)
-    const lastName = text(req.body.lastName, 100)
+    const name = text(req.body.name, 100)
+    const company = text(req.body.company, 150)
+    const country = text(req.body.country, 100)
     const countryCode = text(req.body.countryCode, 6)
     const phone = text(req.body.phone, 30)
     const email = text(req.body.email, 254)
-    const linkedin = cleanLinkedIn(text(req.body.linkedin, 300))
+    const portfolio = cleanLink(text(req.body.portfolio, 300))
     const message = text(req.body.message, 5000)
 
-    if (!firstName || !lastName || !phone || !email || !message) {
+    if (!name || !company || !country || !phone || !email) {
       return res.status(400).json({
         success: false,
         message: 'Please complete all required fields',
@@ -57,40 +56,43 @@ router.post('/', async (req, res) => {
       })
     }
 
-    if (linkedin === null) {
+    if (portfolio === null) {
       return res.status(400).json({
         success: false,
-        message: 'Please enter a valid LinkedIn profile link',
+        message: 'Please enter a valid portfolio or store link',
       })
     }
 
+    // The full name goes in firstName, which the admin panel shows as the inquiry's name
     const inquiry = await ContactInquiry.create({
-      firstName,
-      lastName,
+      firstName: name,
+      company,
+      country,
       countryCode,
       phone,
       email,
-      linkedin,
+      portfolio,
       message,
     })
 
     // The inquiry is already saved; if Resend fails the record stays and the error is logged by the catch below
     try {
       await sendWithResend({
-        subject: `New Contact Us Inquiry - ${firstName} ${lastName}`.replace(/[\r\n]+/g, ' ').trim(),
+        subject: `New Contact Us Inquiry - ${name}`.replace(/[\r\n]+/g, ' ').trim(),
         // Replying to the notification goes straight to the visitor; the sender stays the verified address
         replyTo: email,
         text: [
           'New Contact Us Inquiry',
           '',
-          `Full Name: ${firstName}`,
-          `Last Name: ${lastName}`,
-          `Phone Number: ${countryCode} ${phone}`,
+          `Full Name: ${name}`,
+          `Company Name: ${company}`,
+          `Country: ${country}`,
           `Email: ${email}`,
-          `LinkedIn Profile: ${linkedin || 'Not provided'}`,
+          `Phone Number: ${countryCode} ${phone}`,
+          `Portfolio / Store Link: ${portfolio || 'Not provided'}`,
           '',
           'Message:',
-          message,
+          message || 'Not provided',
         ].join('\n'),
       })
     } catch (emailError) {

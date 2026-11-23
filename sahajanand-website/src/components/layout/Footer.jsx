@@ -17,7 +17,7 @@ const SERVICE_LINKS = [
   { label: 'QA Tester', href: '/services/qa-tester' },
   { label: 'Web Development', href: '/services/web-development' },
   { label: 'App Development', href: '/services/app-development' },
-  { label: 'Marketing', href: '/services/marketing' },
+  { label: 'Digital Marketing', href: '/services/marketing' },
 ]
 
 const SOCIAL_LINKS = [

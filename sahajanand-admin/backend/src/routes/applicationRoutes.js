@@ -3,6 +3,7 @@ import mongoose from 'mongoose'
 import Job from '../models/Job.js'
 import JobApplication from '../models/JobApplication.js'
 import { sendWithResend } from '../services/resendMailer.js'
+import { requireAdmin } from '../middleware/auth.js'
 
 const router = express.Router()
 
@@ -128,6 +129,72 @@ router.post('/', async (req, res) => {
       success: false,
       message: 'Unable to send your application right now. Please try again later.',
     })
+  }
+})
+
+// Admin panel: list every stored application, newest first. The careers form above stays public.
+router.get('/', requireAdmin, async (req, res) => {
+  try {
+    const applications = await JobApplication.find().sort({ createdAt: -1 })
+
+    res.json({ success: true, applications })
+  } catch (error) {
+    console.error('Failed to fetch job applications:', error)
+
+    res.status(500).json({ success: false, message: 'Failed to fetch applications' })
+  }
+})
+
+router.delete('/:id', requireAdmin, async (req, res) => {
+  try {
+    if (!mongoose.isValidObjectId(req.params.id)) {
+      return res.status(400).json({ success: false, message: 'Invalid application id' })
+    }
+
+    const application = await JobApplication.findByIdAndDelete(req.params.id)
+
+    if (!application) {
+      return res.status(404).json({ success: false, message: 'Application not found' })
+    }
+
+    res.json({ success: true, message: 'Application deleted successfully' })
+  } catch (error) {
+    console.error('Failed to delete job application:', error)
+
+    res.status(500).json({ success: false, message: 'Failed to delete application' })
+  }
+})
+
+// Delete several applications at once: only the ids sent are removed.
+const MAX_BULK_DELETE = 500
+
+router.post('/bulk-delete', requireAdmin, async (req, res) => {
+  try {
+    const ids = req.body?.ids
+
+    if (
+      !Array.isArray(ids) ||
+      ids.length === 0 ||
+      ids.length > MAX_BULK_DELETE ||
+      !ids.every((id) => typeof id === 'string' && mongoose.isValidObjectId(id))
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: `Send between 1 and ${MAX_BULK_DELETE} valid application ids`,
+      })
+    }
+
+    const result = await JobApplication.deleteMany({ _id: { $in: ids } })
+
+    res.json({
+      success: true,
+      deletedCount: result.deletedCount,
+      message: `${result.deletedCount} applications deleted successfully`,
+    })
+  } catch (error) {
+    console.error('Failed to bulk delete job applications:', error)
+
+    res.status(500).json({ success: false, message: 'Failed to delete applications' })
   }
 })
 

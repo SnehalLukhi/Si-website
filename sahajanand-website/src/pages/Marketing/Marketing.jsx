@@ -146,7 +146,7 @@ function Marketing() {
         <div className="marketing__hero-overlay" aria-hidden="true" />
         <div className="marketing__hero-copy">
           <h1 className="marketing__hero-title service-title-reveal service-title-reveal--grow">
-            <span className="service-title-reveal__text">Marketing</span>
+            <span className="service-title-reveal__text">Digital Marketing</span>
           </h1>
           <nav className="marketing__breadcrumb" aria-label="Breadcrumb">
             <a href="/">Home</a>

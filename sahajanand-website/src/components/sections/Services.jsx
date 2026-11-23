@@ -9,6 +9,43 @@ const PEEK_QUERY = '(max-width: 991px)'
 /* Exported so the header Careers > Services dropdown lists exactly these services and links */
 export const SERVICES = [
   {
+    id: 'marketing',
+    href: '/services/marketing',
+    title: 'Digital Marketing',
+    description:
+      'Smart strategies that boost your brand visibility and engagement.',
+    icon: (
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path
+          d="M4 18V6"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+        />
+        <path
+          d="M4 18h16"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+        />
+        <path
+          d="M7.5 14.5l3.2-3.8 2.8 2.2 4-5.4"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M15.2 7.5h2.8V10"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    ),
+  },
+  {
     id: 'uiux',
     href: '/services/ui-ux',
     title: 'UI/UX Design',
@@ -117,43 +154,6 @@ export const SERVICES = [
           strokeLinecap="round"
         />
         <circle cx="12" cy="17.25" r="1" fill="currentColor" />
-      </svg>
-    ),
-  },
-  {
-    id: 'marketing',
-    href: '/services/marketing',
-    title: 'Marketing',
-    description:
-      'Smart strategies that boost your brand visibility and engagement.',
-    icon: (
-      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <path
-          d="M4 18V6"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-        />
-        <path
-          d="M4 18h16"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-        />
-        <path
-          d="M7.5 14.5l3.2-3.8 2.8 2.2 4-5.4"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <path
-          d="M15.2 7.5h2.8V10"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
       </svg>
     ),
   },
