@@ -1,0 +1,2 @@
+# Deploy scripts run on Linux: keep LF line endings even when committed from Windows
+*.sh text eol=lf

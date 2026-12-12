@@ -1,0 +1,159 @@
+name: CI / Deploy to VPS
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: # "Run workflow" button in the Actions tab
+
+# One deploy at a time; a newer push waits instead of racing the running one
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: '20' # same major version as the VPS (v20.20.2)
+
+jobs:
+  build:
+    name: Install, lint, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: |
+            sahajanand-website/package-lock.json
+            sahajanand-admin/frontend/package-lock.json
+            sahajanand-admin/backend/package-lock.json
+
+      # ---- Backend: dependencies resolve and every file parses (the project has no test suite) ----
+      - name: Backend - install
+        working-directory: sahajanand-admin/backend
+        run: npm ci --no-audit --no-fund
+
+      - name: Backend - syntax check
+        working-directory: sahajanand-admin/backend
+        run: |
+          find . -name '*.js' -not -path './node_modules/*' -print0 | xargs -0 -n1 node --check
+          echo "All backend files parse."
+
+      # ---- Admin frontend: lint + build ----
+      - name: Admin - install
+        working-directory: sahajanand-admin/frontend
+        run: npm ci --no-audit --no-fund
+
+      - name: Admin - lint
+        working-directory: sahajanand-admin/frontend
+        run: npm run lint
+
+      - name: Admin - build
+        working-directory: sahajanand-admin/frontend
+        run: npm run build
+
+      # ---- Public website: build ----
+      - name: Website - install
+        working-directory: sahajanand-website
+        run: npm ci --no-audit --no-fund
+
+      - name: Website - build
+        working-directory: sahajanand-website
+        run: npm run build
+
+      - name: Package builds
+        run: |
+          mkdir -p release
+          tar -czf release/website-dist.tgz -C sahajanand-website/dist .
+          tar -czf release/admin-dist.tgz -C sahajanand-admin/frontend/dist .
+          cp scripts/deploy/remote-deploy.sh release/
+          ls -lh release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: release/
+          retention-days: 7
+
+  deploy:
+    name: Deploy to VPS
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    env:
+      # Non-secret settings (from the server setup). Override in Settings > Variables if they change.
+      APP_DIR: ${{ vars.APP_DIR || '/var/www/Si-website' }}
+      PM2_APP: ${{ vars.PM2_APP || 'sahajanand-api' }}
+      SITE_URL: ${{ vars.SITE_URL || 'https://sahajanandinfotech.com' }}
+      SSH_PORT: ${{ secrets.VPS_PORT || '22' }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: release
+
+      - name: Check required secrets
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USERNAME: ${{ secrets.VPS_USERNAME }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          missing=0
+          for name in VPS_HOST VPS_USERNAME VPS_SSH_KEY VPS_KNOWN_HOSTS; do
+            if [ -z "${!name}" ]; then echo "::error::Secret $name is not set (Settings > Secrets and variables > Actions)"; missing=1; fi
+          done
+          exit $missing
+
+      - name: Set up SSH
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          # Pinned host key: the connection fails instead of trusting an unknown server
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Upload build to VPS
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USERNAME: ${{ secrets.VPS_USERNAME }}
+        run: |
+          INCOMING="/tmp/si-deploy-${GITHUB_SHA}"
+          SSH="ssh -i ~/.ssh/deploy_key -p $SSH_PORT -o BatchMode=yes -o StrictHostKeyChecking=yes"
+          $SSH "$VPS_USERNAME@$VPS_HOST" "rm -rf '$INCOMING' && mkdir -p '$INCOMING'"
+          scp -i ~/.ssh/deploy_key -P "$SSH_PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            release/website-dist.tgz release/admin-dist.tgz release/remote-deploy.sh \
+            "$VPS_USERNAME@$VPS_HOST:$INCOMING/"
+
+      - name: Deploy on VPS (with automatic rollback)
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USERNAME: ${{ secrets.VPS_USERNAME }}
+        run: |
+          INCOMING="/tmp/si-deploy-${GITHUB_SHA}"
+          ssh -i ~/.ssh/deploy_key -p "$SSH_PORT" -o BatchMode=yes -o StrictHostKeyChecking=yes "$VPS_USERNAME@$VPS_HOST" \
+            "APP_DIR='$APP_DIR' PM2_APP='$PM2_APP' SITE_URL='$SITE_URL' DEPLOY_BRANCH=main bash '$INCOMING/remote-deploy.sh' '$GITHUB_SHA' '$INCOMING'"
+
+      - name: Verify live site
+        run: |
+          for path in / /admin/; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$SITE_URL$path")
+            echo "GET $SITE_URL$path -> $code"
+            [ "$code" = 200 ]
+          done
+          curl -s -D - -o /dev/null --max-time 20 "$SITE_URL/api/blogs" | grep -i '^x-service: *sahajanand-admin'
+
+      - name: Remove SSH key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key
